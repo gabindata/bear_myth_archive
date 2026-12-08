@@ -32,7 +32,15 @@ button, select { cursor: pointer; }
 .site-header { background: var(--white); border-bottom: 1px solid var(--line); }
 .masthead, .footer { display: flex; justify-content: space-between; align-items: center; gap: .8rem 2rem; padding-block: .95rem; }
 .wordmark { text-decoration: none; font-weight: 800; white-space: nowrap; }
-.mark { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-right: .3rem; border-radius: .25rem; background: var(--green); color: var(--white); }
+.mark { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-right: .3rem; border-radius: .25rem; background: var(--green); vertical-align: middle; }
+.mark::before {
+  content: "";
+  width: 26px;
+  height: 24px;
+  background: #fff;
+  transform: translateY(-1px);
+  clip-path: path("M 1 18.8 C 2 16.4 2.4 12.2 4.6 9.2 C 6.9 6 10.3 5.4 13 6.2 C 14.1 6.5 15.1 5.7 16.5 6.2 C 17.6 6.7 18.5 7.2 19.6 7.5 C 19.7 6.7 20.5 6.4 21.1 6.9 L 21.6 8.3 C 22.2 8.6 22.6 9.1 22.9 10 L 24.7 11.7 Q 25.4 12.3 24.5 12.9 C 23.7 13.4 22.8 13.5 21.6 13.1 L 20 13 C 19.4 14.1 19.1 15.2 19.8 16.1 L 21.7 17.5 C 22.2 18 21.8 19.8 21 20.7 Q 20.1 21.4 20 20.1 L 20.1 19.3 C 18.7 18.7 17.6 18.2 16.5 17.3 L 16.1 19.4 Q 16.1 20.1 17.1 20.5 Q 17.8 21 17 21.1 H 14.9 Q 13.9 21.1 13.9 20.2 L 13.5 16 L 11.7 16.4 L 12.2 19.7 Q 12.5 20.2 13.5 20.5 Q 14.1 21 13.3 21.1 H 10.6 Q 9.9 21.1 9.7 20.5 L 7.5 17 Q 7 16.2 6.5 16.6 L 3.3 19.6 Q 2.6 20.3 3.8 20.5 Q 4.6 20.9 3.6 21.1 H 2.1 Q .6 21.1 1 18.8 Z");
+}
 nav { display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; }
 nav a { font-size: .95rem; font-weight: 700; text-decoration: none; padding-block: .3rem; }
 nav a[aria-current] { color: var(--green); box-shadow: 0 2px var(--green); }
