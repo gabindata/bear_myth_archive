@@ -1,14 +1,37 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="ko">
 <head>
-<title>Page Title</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="곰 설화를 검색하고 전승 집단과 화소를 비교하는 디지털 아카이브">
+  <title>곰 설화 아카이브</title>
+  <link rel="stylesheet" href="./style.css?v=6">
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
-
-<h1>디지털 인문학 수업</h1>
-<p>곧 종강 힘!</p></p>
-
-<img src="images.jpeg">
-
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="site-header">
+    <div class="wrap masthead">
+      <a class="wordmark" href="#browse"><span class="mark" aria-hidden="true">熊</span> 곰 설화 아카이브</a>
+      <nav aria-label="주 메뉴">
+        <a href="#browse" data-catalogue="browse">설화 책장</a>
+        <a href="#list" data-catalogue="list">설화 목록</a>
+        <a href="#distribution">화소 분포</a>
+        <a href="#method">분류 기준</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="site-title">
+      <div class="wrap hero-content">
+        <div>
+          <p class="kicker">동북아·시베리아 곰 설화 연구</p>
+          <h1 id="site-title">곰 설화 아카이브</h1>
+        </div>
+      </div>
+    </section>
+    <div id="app" class="wrap content" aria-busy="true"><p role="status">설화 데이터를 불러오는 중입니다.</p></div>
+  </main>
+  <footer><div class="wrap footer"><span>곰 설화 디지털 아카이브</span><a href="#method">자료 범위와 분류 기준</a></div></footer>
 </body>
 </html>
