@@ -1,2 +1,2 @@
 # bear_myth_archive
-Digital archive of bear myths across Northeast Asia &amp; the Altai | 동북아·알타이 곰 설화 지도·검색 아카이브
+Digital archive of bear myths and folktales from Northeast Asia and Siberia | 동북아·시베리아 곰 설화 디지털 아카이브
