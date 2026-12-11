@@ -22,8 +22,10 @@ const listOrders = {
     compare: (a, b) => (Number(tagValue(a, 'complexity')) || 6) - (Number(tagValue(b, 'complexity')) || 6),
   },
 };
+const unknownGroup = '전승 집단 미상';
 let data;
 let index;
+let groupNames = new Map();
 let catalogueHash = '#browse';
 let catalogueView = 'browse';
 let listOrder = 'id';
@@ -38,8 +40,27 @@ function normalize(value) {
   return value.normalize('NFC').toLocaleLowerCase('ko').replace(/\s+/g, ' ').trim();
 }
 
+function sourceGroup(record) {
+  return record.transmission?.group?.trim() || '';
+}
+
 function group(record) {
-  return record.transmission?.group?.trim() || '전승 집단 미상';
+  const name = sourceGroup(record);
+  return groupNames.get(name) || name || unknownGroup;
+}
+
+async function loadGroupNames() {
+  try {
+    const response = await fetch('./group_names.json');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const names = await response.json();
+    return new Map(Object.entries(names)
+      .filter(([source, display]) => !source.startsWith('_') && typeof display === 'string' && display.trim())
+      .map(([source, display]) => [source.trim(), display.trim()]));
+  } catch (error) {
+    console.warn('group_names.json을 읽지 못해 원자료의 전승 집단 표기를 사용합니다.', error);
+    return new Map();
+  }
 }
 
 function title(record) {
@@ -112,7 +133,8 @@ function tags(record) {
 }
 
 function getGroups(records) {
-  return [...new Set(records.map(group))].sort((a, b) => collator.compare(a, b));
+  return [...new Set(records.map(group))]
+    .sort((a, b) => (a === unknownGroup) - (b === unknownGroup) || collator.compare(a, b));
 }
 
 function bookCover(record, position) {
@@ -513,6 +535,7 @@ function detail(record) {
     '<div class="reading-page reading-notes"><section><h3>출전과 전승</h3><dl class="details-grid">' +
     detailLine('출전', source.citation) + detailLine('자료 유형', labels.nature[source.text_nature]) +
     detailLine('자료군', labels.collection[record.collection]) + detailLine('전승 집단', group(record)) +
+    detailLine('전승 집단 원표기', sourceGroup(record) !== group(record) ? sourceGroup(record) : '') +
     detailLine('수록 문헌', source.cited_in) + detailLine('원제', record.title?.orig !== title(record) ? record.title?.orig : '') +
     detailLine('채록지 표기', location.admin_text) + detailLine('현재 행정구역', location.admin_current) +
     detailLine('설화 배경·전승지 표기', location.story_place_text) + detailLine('자료 연도', record.period?.year) +
@@ -614,13 +637,14 @@ function route(moveFocus = false) {
 }
 
 try {
-  const response = await fetch('./data/archive.json');
+  const [response, names] = await Promise.all([fetch('./data/archive.json'), loadGroupNames()]);
   if (!response.ok) throw new Error('HTTP ' + response.status);
+  groupNames = names;
   data = await response.json();
   data.records.sort((a, b) => collator.compare(a.id, b.id));
   index = new Map(data.records.map((record) => {
     record.searchText = normalize([
-      record.id, title(record), record.title?.orig, group(record), record.source.citation,
+      record.id, title(record), record.title?.orig, group(record), sourceGroup(record), record.source.citation,
       record.location?.admin_text, record.location?.story_place_text,
       ...Object.values(record.text), ...motifList(record).map((code) => labels.motifs[code]),
       ...(record.tags.motifs?.other || []),
