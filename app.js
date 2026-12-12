@@ -1,3 +1,5 @@
+import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=2';
+
 const app = document.querySelector('#app');
 const labels = {
   status: { sacred: '신성성', neutral: '인간성/중립성', monstrous: '괴물성', undeterminable: '판단불가' },
@@ -5,7 +7,6 @@ const labels = {
   complexity: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', undeterminable: '판단불가' },
   motifs: { intermarriage: '교혼', offspring: '자식', maternity: '모성', taboo: '금기', betrayal: '배반' },
   nature: { oral_transcript: '구술 채록 원문', quoted_excerpt: '인용 발췌', scholar_summary: '연구자 요약', translation: '번역' },
-  stage: { untagged: '미태깅', llm_draft: '태깅 초안', human_checked: '사람 검수', final: '검수 확정' },
   collection: { GB: '한국구비문학대계', KJS: '곽진석(2009)', LJJ: '이정재(1997)' },
 };
 const pageSize = 12;
@@ -55,7 +56,7 @@ function collectionLabel(record) {
 
 async function loadCorrections() {
   try {
-    const response = await fetch('./corrections.json');
+    const response = await fetch('./corrections.json?v=2');
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const corrections = await response.json();
     return corrections.records && typeof corrections.records === 'object' ? corrections.records : {};
@@ -97,6 +98,12 @@ async function loadGroupNames() {
     console.warn('group_names.json을 읽지 못해 원자료의 전승 집단 표기를 사용합니다.', error);
     return new Map();
   }
+}
+
+async function loadSiberianSupplement() {
+  const response = await fetch('./siberian_supplement.json?v=3');
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.json();
 }
 
 function title(record) {
@@ -398,6 +405,8 @@ function mountShelf(container, onMove) {
 
 function browse(params, view) {
   const isList = view === 'list';
+  const region = getMapRegion(params.get('region'));
+  const availableRecords = region ? recordsForRegion(data.records, region) : data.records;
   const viewTitle = isList ? '설화 목록' : '설화 책장';
   const requestedOrder = params.get('sort');
   const sortField = isList
@@ -424,13 +433,14 @@ function browse(params, view) {
     selectField('gender', '곰의 젠더', labels.gender, params) +
     selectField('complexity', '구조적 복잡도', labels.complexity, params) +
     selectField('nature', '자료 유형', labels.nature, params) +
-    selectField('stage', '검수 상태', labels.stage, params) +
     '<fieldset><legend>핵심 화소 모두 포함</legend><div class="checks">' +
     Object.entries(labels.motifs).map(([code, label]) =>
       '<label><input type="checkbox" name="motif" value="' + code + '"' +
       (params.getAll('motif').includes(code) ? ' checked' : '') + '> ' + label + '</label>'
     ).join('') + '</div></fieldset><div class="filter-actions"><button class="action" type="reset">필터 초기화</button></div></div></details></form>' +
-    '</div>' + content + '</section>';
+    '</div>' + (region ? '<p class="map-list-context"><a href="' +
+      escapeHtml(mapUrl(region.id === 'unmapped' ? null : region.id)) + '">지도로 돌아가기</a> · ' +
+      escapeHtml(region.name) + ' · <a href="#list">전체 설화 목록</a></p>' : '') + content + '</section>';
 
   const form = document.querySelector('#filters');
   const sort = document.querySelector('#list-sort');
@@ -454,11 +464,11 @@ function browse(params, view) {
     document.querySelector('#filter-label').textContent = filterCount ? '필터 · ' + filterCount + '개 적용' : '필터';
     const terms = normalize(query.get('q') || '').split(' ').filter(Boolean);
     const motifs = query.getAll('motif');
-    const matches = data.records.filter((record) =>
+    if (region) query.set('region', region.id);
+    const matches = availableRecords.filter((record) =>
       (!query.has('group') || group(record) === query.get('group')) &&
       ['status', 'gender', 'complexity'].every((axis) => !query.has(axis) || tagValue(record, axis) === query.get(axis)) &&
       (!query.has('nature') || record.source.text_nature === query.get('nature')) &&
-      (!query.has('stage') || record.tags.status === query.get('stage')) &&
       motifs.every((motif) => motifList(record).includes(motif)) &&
       terms.every((term) => record.searchText.includes(term))
     );
@@ -530,8 +540,7 @@ function browse(params, view) {
 function card(record) {
   return '<article class="card"><p class="metadata">' + escapeHtml(record.id) + ' · ' +
     escapeHtml(group(record)) + '</p><h3><a href="' + storyLink(record) + '">' + escapeHtml(title(record)) + '</a></h3>' +
-    '<p class="metadata">' + escapeHtml(labels.nature[record.source.text_nature]) + ' · ' +
-    escapeHtml(labels.stage[record.tags.status]) + '</p>' + tags(record) + '</article>';
+    '<p class="metadata">' + escapeHtml(labels.nature[record.source.text_nature]) + '</p>' + tags(record) + '</article>';
 }
 
 function judgments(record) {
@@ -555,23 +564,31 @@ function storyParagraphs(value) {
     .map((paragraph) => '<p>' + escapeHtml(paragraph) + '</p>').join('') + '</div>';
 }
 
-function detail(record) {
+function detail(record, params) {
   const location = record.location || {};
   const source = record.source;
+  const book = record.book_text;
   const mainKey = ['normalized', 'original', 'cleaned'].find((key) => record.text[key]);
   const extraLayers = [
     ['original', '채록 원문 보기 (조사자·청중 메모 포함)', source.text_nature === 'oral_transcript' && mainKey !== 'original'],
-    ['summary', '줄거리 요약', true],
     ['translation_en', '영문 번역', true],
   ].filter(([key, , shown]) => shown && record.text[key]);
   const citations = record.alternate_sources || [];
   const related = (record.same_as || []).map((id) => index.get(id)).filter(Boolean);
-  const backLabel = catalogueView === 'list' ? '목록으로 돌아가기' : '책장으로 돌아가기';
-  app.innerHTML = '<article class="detail reading-detail"><div class="toolbar"><a href="' + escapeHtml(catalogueHash) +
+  const fromMap = params.get('from') === 'map';
+  const backLabel = fromMap ? '지도로 돌아가기' : catalogueView === 'list' ? '목록으로 돌아가기' : '책장으로 돌아가기';
+  const backUrl = fromMap ? mapUrl(params.get('region'), params.get('zoom')) : catalogueHash;
+  app.innerHTML = '<article class="detail reading-detail"><div class="toolbar"><a href="' + escapeHtml(backUrl) +
     '">' + backLabel + '</a></div><div class="reading-spread"><div class="reading-page reading-story">' +
-    heading(title(record), record.id + ' · ' + labels.stage[record.tags.status]) +
+    heading(title(record), record.id) +
     '<section><h3>본문</h3>' +
+    (record.supplement_id && source.citation_type ?
+      '<p class="muted">' + escapeHtml(source.citation_type) + '</p>' : '') +
     (mainKey ? storyParagraphs(record.text[mainKey]) : '<p>등록된 본문이 없습니다.</p>') +
+    (book ? '<details class="text-layer"><summary>곽진석(2009) 단행본 수록문 보기</summary><p>' +
+      escapeHtml(book.title + ' · ' + book.citation) + '</p>' +
+      (book.note ? '<p class="muted">' + escapeHtml(book.note) + '</p>' : '') +
+      storyParagraphs(book.text) + '</details>' : '') +
     extraLayers.map(([key, label]) => '<details class="text-layer"><summary>' + escapeHtml(label) +
       '</summary>' + storyParagraphs(record.text[key]) + '</details>').join('') + '</section></div>' +
     '<div class="reading-page reading-notes"><section><h3>출전과 전승</h3><dl class="details-grid">' +
@@ -635,35 +652,68 @@ function distribution(params) {
 function method() {
   const { absent = 0, pending = 0 } = data.exclusions;
   const count = data.records.length;
-  const drafts = data.records.filter((r) => r.tags.status === 'llm_draft').length;
-  const points = data.records.filter((r) => Number.isFinite(r.location?.lat) && Number.isFinite(r.location?.lon)).length;
-  app.innerHTML = '<article class="detail method">' + heading('분류 기준', '설화의 곰을 읽고 비교하는 데 사용한 네 가지 기준입니다.') +
-    '<section class="panel"><h3>자료 범위</h3><p>통합 태깅본 ' + data.source_count + '건 중 곰 등장으로 기록된 ' +
-    count + '건을 탐색할 수 있습니다. 곰 미등장 ' + absent + '건과 등장 여부 보류 ' + pending +
-    '건은 집계에서 제외했습니다. 탐색 자료 중 ' + drafts + '건이 LLM 태깅 초안입니다.</p>' +
-    '<p class="evidence">좌표가 입력된 자료는 ' + points + '건입니다. 상세에서 채록지와 설화 배경을 확인할 수 있습니다.</p></section>' +
-    '<section class="panel"><h3>태깅 원칙</h3><p>가능한 한 모든 설화를 주어진 분류 안에서 태깅합니다. ' +
-    '본문을 검토한 뒤에도 기준을 적용하기 어려운 경우에만 위상·젠더·복잡도에 판단불가를 쓰고 사유를 기록합니다. ' +
-    '각 판정에는 근거가 되는 장면이나 표현을 적습니다.</p></section>' +
-    '<section class="panel"><h3>곰의 위상</h3><ul><li><strong>신성성</strong> · 신격으로 좌정하거나 이미 신성성을 갖춘 경우</li>' +
-    '<li><strong>인간성/중립성</strong> · 인간적이거나 신과 괴물 사이의 중립적 위치에 있고, 신성의 탈각이 폭력이나 비극으로 드러나지 않는 경우</li>' +
-    '<li><strong>괴물성</strong> · 폭력성·괴물성·신성 탈각이 서사 전면에 드러나는 경우</li></ul>' +
-    '<p>위상은 하나를 선택하며 장르적 위계 항목을 대신합니다.</p></section>' +
-    '<section class="panel"><h3>화소</h3><p>교혼·자식·모성·금기·배반을 복수 선택할 수 있습니다. 다른 화소는 추가 화소로 기록합니다.</p></section>' +
-    '<section class="panel"><h3>곰의 젠더</h3><p>여성·남성·양성·젠더리스 중 하나를 선택합니다. ' +
-    '양성은 여성과 남성 곰의 양상이 함께 나타나는 경우이며, 젠더리스는 성별 단서가 제시되지 않는 경우입니다.</p></section>' +
-    '<section class="panel"><h3>구조적 복잡도</h3><ol><li>단일 에피소드</li><li>두 에피소드 또는 단순 인과 연쇄</li>' +
-    '<li>세 개 이상의 에피소드가 연결된 한 이야기</li><li>지명 유래·삽입담 등의 층위 추가</li>' +
-    '<li>서로 다른 설화 유형이나 서사 층위가 결합</li></ol>' +
-    '<p>분포를 비교할 때는 연구자 요약과 구술 채록 자료의 서술 범위 차이를 고려합니다.</p></section></article>';
+  const added = data.records.filter((record) => record.supplement_id).length;
+  app.innerHTML = `
+    <article class="method">
+      ${heading('분류 기준')}
+      <section class="method-section" aria-labelledby="method-status">
+        <header class="method-label"><h3 id="method-status">곰의 위상</h3><span>하나 선택</span></header>
+        <dl class="method-status">
+          <div class="method-sacred"><dt>신성성</dt><dd>신으로 좌정하거나 신성성을 지닌 곰</dd></div>
+          <div class="method-neutral"><dt>인간성/중립성</dt><dd>인간적이거나 중립적인 곰. 폭력이나 비극을 동반하지 않는 신성의 상실도 포함</dd></div>
+          <div class="method-monstrous"><dt>괴물성</dt><dd>폭력·괴물성·신성의 상실이 두드러지는 곰</dd></div>
+        </dl>
+      </section>
+
+      <div class="method-pair">
+        <section class="method-section" aria-labelledby="method-motifs">
+          <header class="method-label"><h3 id="method-motifs">화소</h3><span>복수 선택</span></header>
+          <ul class="method-motifs" aria-label="핵심 화소">
+            ${Object.values(labels.motifs).map((label) => '<li class="tag motif">' + escapeHtml(label) + '</li>').join('')}
+          </ul>
+          <p class="method-note">그 밖의 화소는 추가로 기록</p>
+        </section>
+        <section class="method-section" aria-labelledby="method-gender">
+          <header class="method-label"><h3 id="method-gender">곰의 젠더</h3><span>하나 선택</span></header>
+          <dl class="method-genders">
+            <div><dt>여성</dt></div>
+            <div><dt>남성</dt></div>
+            <div><dt>양성</dt><dd>여성과 남성 곰 모두 등장</dd></div>
+            <div><dt>젠더리스</dt><dd>본문에 성별 단서 없음</dd></div>
+          </dl>
+        </section>
+      </div>
+
+      <section class="method-section" aria-labelledby="method-complexity">
+        <header class="method-label"><h3 id="method-complexity">구조적 복잡도</h3><span>1~5 중 하나 선택</span></header>
+        <ol class="method-scale" role="list">
+          <li><span>1</span>단일 에피소드</li>
+          <li><span>2</span>두 에피소드 또는 단순한 인과</li>
+          <li><span>3</span>세 에피소드 이상이 연결됨</li>
+          <li><span>4</span>지명 유래·삽입담으로 층위 추가</li>
+          <li><span>5</span>다른 설화 유형이나 층위가 결합</li>
+        </ol>
+      </section>
+
+      <p class="method-principle">본문 근거를 바탕으로 주어진 기준에서 먼저 분류합니다. 위상·젠더·복잡도의 판정이 어려울 때만 <strong>판단불가</strong>를 쓰고 사유를 기록합니다.</p>
+
+      <details class="method-scope">
+        <summary><strong>자료 범위와 집계 기준</strong><span>설화 ${count}편</span></summary>
+        <div class="method-scope-body">
+          <p>통합 태깅본 ${data.source_count}건 중 ${count - added}편과 단행본 보완 설화 ${added}편을 제공합니다. 곰 미등장 ${absent}건과 등장 여부 보류 ${pending}건은 집계에서 제외했습니다.</p>
+          <p>곰의 위상은 장르적 위계 항목을 대신합니다.</p>
+        </div>
+      </details>
+    </article>`;
 }
 
 function route(moveFocus = false) {
+  unmountRegionMap();
   const [path, query = ''] = location.hash.slice(1).split('?');
   const params = new URLSearchParams(query);
   const pane = path.split('/')[0] || 'browse';
   document.body.classList.toggle('inner', pane !== 'browse');
-  const activePane = pane === 'story' ? catalogueView : pane;
+  const activePane = pane === 'story' ? (params.get('from') === 'map' ? 'map' : catalogueView) : pane;
   for (const link of document.querySelectorAll('nav a')) {
     if ((link.dataset.catalogue || link.hash.slice(1)) === activePane) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -671,10 +721,22 @@ function route(moveFocus = false) {
   if (pane === 'browse' || pane === 'list') browse(params, pane);
   else if (pane === 'distribution') distribution(params);
   else if (pane === 'method') method();
-  else if (pane === 'story' && index.has(path.slice(6))) detail(index.get(path.slice(6)));
+  else if (pane === 'map') {
+    app.innerHTML = '<section class="map-section"></section>';
+    mountRegionMap(app.firstElementChild, params, data.records, {
+      escapeHtml, title, groupName: group,
+      storyLink: (record, region, zoom) => storyLink(record) + '?' + new URLSearchParams({ from: 'map', region, zoom }),
+      listLink: (region, groupName) => {
+        const query = new URLSearchParams({ region });
+        if (groupName) query.set('group', groupName);
+        return catalogueUrl(query, 'list');
+      },
+    });
+  }
+  else if (pane === 'story' && index.has(path.slice(6))) detail(index.get(path.slice(6)), params);
   else app.innerHTML = heading('페이지를 찾을 수 없습니다.') + '<a href="#browse">설화 탐색으로 이동</a>';
   const pageHeading = app.querySelector('h2');
-  document.title = pageHeading.textContent + ' | 곰 설화 아카이브';
+  document.title = pageHeading.textContent + ' | ' + document.getElementById('site-title').textContent;
   if (moveFocus) {
     window.scrollTo(0, 0);
     pageHeading.setAttribute('tabindex', '-1');
@@ -683,16 +745,24 @@ function route(moveFocus = false) {
 }
 
 try {
-  const [response, names, corrections] = await Promise.all([fetch('./data/archive.json'), loadGroupNames(), loadCorrections()]);
+  const [response, names, corrections, supplement] = await Promise.all([
+    fetch('./data/archive.json'), loadGroupNames(), loadCorrections(), loadSiberianSupplement(),
+  ]);
   if (!response.ok) throw new Error('HTTP ' + response.status);
   groupNames = names;
   data = await response.json();
+  for (const record of data.records) {
+    const book = supplement.linked_texts[record.id];
+    if (book) record.book_text = book;
+  }
+  data.records.push(...supplement.records.map((record) => ({ ...record, supplement_id: record.legacy_id })));
   applyCorrections(data.records, corrections);
   data.records.sort((a, b) => collator.compare(a.id, b.id));
   index = new Map(data.records.map((record) => {
     record.searchText = normalize([
       record.id, title(record), record.title?.orig, group(record), sourceGroup(record), record.source.citation, record.source.cited_in, collectionLabel(record),
       record.location?.admin_text, record.location?.story_place_text,
+      record.book_text?.title, record.book_text?.citation, record.book_text?.text,
       ...Object.values(record.text), ...motifList(record).map((code) => labels.motifs[code]),
       ...(record.tags.motifs?.other || []),
     ].filter(Boolean).join(' '));
