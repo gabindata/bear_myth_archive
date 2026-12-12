@@ -1,6 +1,8 @@
 import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=2';
 
 const app = document.querySelector('#app');
+const hero = document.querySelector('.hero');
+const archiveName = document.title;
 const labels = {
   status: { sacred: '신성성', neutral: '인간성/중립성', monstrous: '괴물성', undeterminable: '판단불가' },
   gender: { female: '여성', male: '남성', both: '양성', genderless: '젠더리스', undeterminable: '판단불가' },
@@ -30,6 +32,16 @@ let groupNames = new Map();
 let catalogueHash = '#browse';
 let catalogueView = 'browse';
 let listOrder = 'id';
+let activeRoute;
+let readingOrigin;
+
+document.querySelector('#hero-search').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const query = new URLSearchParams();
+  const term = event.currentTarget.elements.q.value.trim();
+  if (term) query.set('q', term);
+  location.hash = catalogueUrl(query, 'list');
+});
 
 function escapeHtml(value = '') {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -226,6 +238,9 @@ function mountShelf(container, onMove) {
 
   function draw(value) {
     position = value;
+    const start = Math.max(0, 1 - value);
+    const end = Math.max(0, 1 - (matches.length - 1 - value));
+    stage.style.setProperty('--shelf-offset', (matches.length > 1 ? 23 * (end - start) : 0) + 'cqw');
     const first = Math.max(0, Math.floor(value) - 2);
     const last = Math.min(matches.length - 1, Math.ceil(value) + 2);
     for (const [index, cover] of covers) {
@@ -244,10 +259,10 @@ function mountShelf(container, onMove) {
       const distance = Math.abs(offset);
       const near = Math.min(distance, 1);
       const far = Math.max(0, Math.min(distance, 3) - 1);
-      const shift = Math.sign(offset) * (22 * near + 17 * far);
+      const shift = Math.sign(offset) * (24 * near + 18 * far);
       cover.style.setProperty('--x', shift + 'cqw');
-      cover.style.setProperty('--angle', -Math.sign(offset) * (26 * near + 8 * far) + 'deg');
-      cover.style.setProperty('--scale', String(1 - 0.16 * near - 0.15 * far));
+      cover.style.setProperty('--angle', -Math.sign(offset) * (15 * near + 8 * far) + 'deg');
+      cover.style.setProperty('--scale', String(1 - 0.11 * near - 0.1 * far));
       cover.style.setProperty('--depth', String(100 - Math.round(distance * 20)));
       cover.style.setProperty('--visibility', String(Math.max(0, Math.min(1, 3 - distance))));
       cover.style.setProperty('--mobile-visibility', String(Math.max(0, Math.min(1, 2 - distance))));
@@ -334,8 +349,7 @@ function mountShelf(container, onMove) {
     }
     const index = Number(cover.dataset.position);
     if (index !== selected && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      move(index);
+      move(index, true);
     }
   });
   stage.addEventListener('pointerdown', (event) => {
@@ -438,6 +452,11 @@ function browse(params, view) {
       '<label><input type="checkbox" name="motif" value="' + code + '"' +
       (params.getAll('motif').includes(code) ? ' checked' : '') + '> ' + label + '</label>'
     ).join('') + '</div></fieldset><div class="filter-actions"><button class="action" type="reset">필터 초기화</button></div></div></details></form>' +
+    '</div><div class="catalogue-context"><p id="result-count" role="status"></p>' +
+    (isList ? '' : '<p>좌우로 넘기고 표지를 눌러 읽기</p>') +
+    (params.get('from') === 'distribution' ? '<a href="' +
+      escapeHtml(catalogueUrl(new URLSearchParams(params.has('nature') ? { nature: params.get('nature') } : {}), 'distribution')) +
+      '">화소 분포로 돌아가기</a>' : '') +
     '</div>' + (region ? '<p class="map-list-context"><a href="' +
       escapeHtml(mapUrl(region.id === 'unmapped' ? null : region.id)) + '">지도로 돌아가기</a> · ' +
       escapeHtml(region.name) + ' · <a href="#list">전체 설화 목록</a></p>' : '') + content + '</section>';
@@ -465,6 +484,7 @@ function browse(params, view) {
     const terms = normalize(query.get('q') || '').split(' ').filter(Boolean);
     const motifs = query.getAll('motif');
     if (region) query.set('region', region.id);
+    if (params.get('from') === 'distribution') query.set('from', 'distribution');
     const matches = availableRecords.filter((record) =>
       (!query.has('group') || group(record) === query.get('group')) &&
       ['status', 'gender', 'complexity'].every((axis) => !query.has(axis) || tagValue(record, axis) === query.get(axis)) &&
@@ -473,6 +493,7 @@ function browse(params, view) {
       terms.every((term) => record.searchText.includes(term))
     );
     if (currentBook && matches.some((record) => record.id === currentBook)) query.set('book', currentBook);
+    document.querySelector('#result-count').textContent = matches.length + '편';
     browseQuery = query;
     if (showShelf) {
       rememberCatalogue(query, view);
@@ -538,9 +559,12 @@ function browse(params, view) {
 }
 
 function card(record) {
-  return '<article class="card"><p class="metadata">' + escapeHtml(record.id) + ' · ' +
-    escapeHtml(group(record)) + '</p><h3><a href="' + storyLink(record) + '">' + escapeHtml(title(record)) + '</a></h3>' +
-    '<p class="metadata">' + escapeHtml(labels.nature[record.source.text_nature]) + '</p>' + tags(record) + '</article>';
+  return '<article class="card"><p class="record-id">' + escapeHtml(record.id) + '</p>' +
+    '<div class="record-main"><h3><a href="' + storyLink(record) + '">' + escapeHtml(title(record)) + '</a></h3>' +
+    '<p class="metadata">' + escapeHtml(group(record)) + ' · ' +
+    escapeHtml(labels.nature[record.source.text_nature]) + '</p>' + tags(record) + '</div>' +
+    (record.source.citation ? '<p class="record-source"><strong>출전</strong> ' +
+      escapeHtml(record.source.citation) + '</p>' : '') + '</article>';
 }
 
 function judgments(record) {
@@ -578,8 +602,11 @@ function detail(record, params) {
   const fromMap = params.get('from') === 'map';
   const backLabel = fromMap ? '지도로 돌아가기' : catalogueView === 'list' ? '목록으로 돌아가기' : '책장으로 돌아가기';
   const backUrl = fromMap ? mapUrl(params.get('region'), params.get('zoom')) : catalogueHash;
-  app.innerHTML = '<article class="detail reading-detail"><div class="toolbar"><a href="' + escapeHtml(backUrl) +
-    '">' + backLabel + '</a></div><div class="reading-spread"><div class="reading-page reading-story">' +
+  app.innerHTML = '<article class="detail reading-detail ' + escapeHtml(tagValue(record, 'status')) +
+    '"><div class="toolbar"><a class="back-link" href="' + escapeHtml(backUrl) +
+    '"><span aria-hidden="true">←</span> ' + backLabel +
+    '</a><span class="reading-category">' + escapeHtml(collectionLabel(record)) + '</span>' +
+    '</div><div class="reading-spread"><div class="reading-page reading-story">' +
     heading(title(record), record.id) +
     '<section><h3>본문</h3>' +
     (record.supplement_id && source.citation_type ?
@@ -618,7 +645,7 @@ function distribution(params) {
     '<p class="muted" id="distribution-count" role="status"></p></div><div id="matrix"></div>';
   const form = document.querySelector('#distribution-filters');
 
-  function update() {
+  function update(event) {
     const nature = form.elements.nature.value;
     const query = new URLSearchParams();
     if (nature) query.set('nature', nature);
@@ -629,18 +656,19 @@ function distribution(params) {
     document.querySelector('#distribution-count').textContent = '비교 대상 ' + records.length + '건' +
       (merged ? ' (같은 설화의 다른 발췌 ' + merged + '건은 한 번만 셈)' : '') + ' · 한 설화의 화소는 복수 집계';
     document.querySelector('#matrix').innerHTML = records.length ?
-      '<div class="table-wrap" tabindex="0" aria-label="전승 집단별 화소 분포"><table class="distribution"><thead><tr><th scope="col">전승 집단</th>' +
+      '<div class="table-wrap" tabindex="0" aria-label="전승 집단별 화소 분포"><table class="distribution' + (event ? ' changed' : '') + '"><thead><tr><th scope="col">전승 집단</th>' +
       Object.values(labels.motifs).map((name) => '<th scope="col">' + name + '</th>').join('') + '</tr></thead><tbody>' +
       getGroups(records).map((name) => {
         const rows = records.filter((r) => group(r) === name);
         return '<tr><th scope="row">' + escapeHtml(name) + '</th>' + Object.keys(labels.motifs).map((motif) => {
           const count = rows.filter((r) => motifList(r).includes(motif)).length;
           const linkParams = new URLSearchParams(query);
+          linkParams.set('from', 'distribution');
           linkParams.set('group', name);
           linkParams.set('motif', motif);
           const percent = Math.round(count * 100 / rows.length);
           const accessible = name + ' ' + labels.motifs[motif] + ' ' + count + '/' + rows.length + '건';
-          return '<td><a style="--strength:' + percent / 1.8 + '%" href="' + escapeHtml(catalogueUrl(linkParams)) +
+          return '<td><a style="--strength:' + percent + '%" href="' + escapeHtml(catalogueUrl(linkParams)) +
             '" aria-label="' + escapeHtml(accessible) + '">' + count + ' / ' + rows.length + '</a></td>';
         }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>' : '<p class="panel">조건에 맞는 설화가 없습니다.</p>';
@@ -711,14 +739,21 @@ function route(moveFocus = false) {
   unmountRegionMap();
   const [path, query = ''] = location.hash.slice(1).split('?');
   const params = new URLSearchParams(query);
-  const pane = path.split('/')[0] || 'browse';
-  document.body.classList.toggle('inner', pane !== 'browse');
+  const pane = path.split('/')[0] || 'home';
+  if (pane === 'story' && (activeRoute === 'browse' || activeRoute === 'list')) {
+    readingOrigin = { hash: catalogueHash, scroll: window.scrollY, record: path.slice(6) };
+  }
+  const returnTo = activeRoute === 'story' && location.hash === readingOrigin?.hash ? readingOrigin : null;
+  activeRoute = pane;
+  hero.hidden = pane !== 'home';
+  app.hidden = pane === 'home';
   const activePane = pane === 'story' ? (params.get('from') === 'map' ? 'map' : catalogueView) : pane;
   for (const link of document.querySelectorAll('nav a')) {
     if ((link.dataset.catalogue || link.hash.slice(1)) === activePane) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (pane === 'browse' || pane === 'list') browse(params, pane);
+  if (pane === 'home') app.replaceChildren();
+  else if (pane === 'browse' || pane === 'list') browse(params, pane);
   else if (pane === 'distribution') distribution(params);
   else if (pane === 'method') method();
   else if (pane === 'map') {
@@ -735,12 +770,19 @@ function route(moveFocus = false) {
   }
   else if (pane === 'story' && index.has(path.slice(6))) detail(index.get(path.slice(6)), params);
   else app.innerHTML = heading('페이지를 찾을 수 없습니다.') + '<a href="#browse">설화 탐색으로 이동</a>';
-  const pageHeading = app.querySelector('h2');
-  document.title = pageHeading.textContent + ' | ' + document.getElementById('site-title').textContent;
+  const pageHeading = pane === 'home' ? hero.querySelector('h1') : app.querySelector('h2');
+  document.title = pane === 'home' ? archiveName : pageHeading.textContent + ' | ' + archiveName;
   if (moveFocus) {
-    window.scrollTo(0, 0);
     pageHeading.setAttribute('tabindex', '-1');
-    pageHeading.focus({ preventScroll: true });
+    if (returnTo) {
+      const selector = 'a[href="#story/' + CSS.escape(returnTo.record) + '"]';
+      const entry = app.querySelector(pane === 'browse' ? '.book-cover[aria-current]' : '.card ' + selector);
+      (entry || pageHeading).focus({ preventScroll: true });
+      window.scrollTo(0, returnTo.scroll);
+    } else {
+      window.scrollTo(0, 0);
+      pageHeading.focus({ preventScroll: true });
+    }
   }
 }
 
