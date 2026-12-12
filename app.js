@@ -6,7 +6,7 @@ const labels = {
   motifs: { intermarriage: '교혼', offspring: '자식', maternity: '모성', taboo: '금기', betrayal: '배반' },
   nature: { oral_transcript: '구술 채록 원문', quoted_excerpt: '인용 발췌', scholar_summary: '연구자 요약', translation: '번역' },
   stage: { untagged: '미태깅', llm_draft: '태깅 초안', human_checked: '사람 검수', final: '검수 확정' },
-  collection: { GB: '한국구비문학대계', KJS: '곽진석 자료', LJJ: '이정재 자료' },
+  collection: { GB: '한국구비문학대계', KJS: '곽진석(2009)', LJJ: '이정재(1997)' },
 };
 const pageSize = 12;
 const collator = new Intl.Collator('ko', { numeric: true });
@@ -47,6 +47,42 @@ function sourceGroup(record) {
 function group(record) {
   const name = sourceGroup(record);
   return groupNames.get(name) || name || unknownGroup;
+}
+
+function collectionLabel(record) {
+  return record.collection_label || labels.collection[record.collection];
+}
+
+async function loadCorrections() {
+  try {
+    const response = await fetch('./corrections.json');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const corrections = await response.json();
+    return corrections.records && typeof corrections.records === 'object' ? corrections.records : {};
+  } catch (error) {
+    console.warn('corrections.json을 읽지 못해 초안 데이터를 그대로 보여 줍니다.', error);
+    return {};
+  }
+}
+
+function applyCorrections(records, corrections) {
+  const blocked = new Set(['__proto__', 'prototype', 'constructor']);
+  for (const record of records) {
+    const fix = corrections[record.id];
+    if (!fix || typeof fix !== 'object') continue;
+    for (const [path, value] of Object.entries(fix)) {
+      if (path.startsWith('_')) continue;
+      const keys = path.split('.');
+      if (keys.some((key) => blocked.has(key))) continue;
+      let target = record;
+      for (const key of keys.slice(0, -1)) {
+        if (!target[key] || typeof target[key] !== 'object') target[key] = {};
+        target = target[key];
+      }
+      target[keys[keys.length - 1]] = value;
+    }
+    if (typeof fix._메모 === 'string') record.reviewNote = fix._메모;
+  }
 }
 
 async function loadGroupNames() {
@@ -124,11 +160,20 @@ function selectField(key, label, choices, params) {
     options({ '': '전체', ...choices }, params.get(key) || '') + '</select></label>';
 }
 
+function tagChip(kind, text, label) {
+  return '<span class="tag ' + kind + '" title="' + escapeHtml(label) + '">' + escapeHtml(text) + '</span>';
+}
+
 function tags(record) {
   const status = tagValue(record, 'status');
-  return '<div class="tag-row"><span class="tag ' + escapeHtml(status) + '">' +
-    escapeHtml(tagLabel(record, 'status')) + '</span>' +
-    motifList(record).map((motif) => '<span class="tag">' + escapeHtml(labels.motifs[motif]) + '</span>').join('') +
+  const gender = tagValue(record, 'gender');
+  const complexity = tagValue(record, 'complexity');
+  return '<div class="tag-row">' +
+    (labels.status[status] ? tagChip(status, labels.status[status], '곰의 위상') : '') +
+    (labels.gender[gender] ? tagChip('gender', labels.gender[gender], '곰의 젠더') : '') +
+    (labels.complexity[complexity] ? tagChip('complexity', '복잡도 ' + labels.complexity[complexity], '구조적 복잡도') : '') +
+    motifList(record).map((motif) => tagChip('motif', labels.motifs[motif], '핵심 화소')).join('') +
+    (record.tags.motifs?.other || []).map((motif) => tagChip('motif-extra', motif, '추가 화소')).join('') +
     '</div>';
 }
 
@@ -143,7 +188,7 @@ function bookCover(record, position) {
   const longTitle = Array.from(name).length > 28 ? ' long-title' : '';
   return '<a class="book-cover ' + escapeHtml(status) + longTitle + '" data-position="' + position +
     '" draggable="false" tabindex="-1" href="' + storyLink(record) + '"><span class="book-series">' +
-    escapeHtml(labels.collection[record.collection]) + '</span><span class="book-title-slot"><span class="book-title">' +
+    escapeHtml(collectionLabel(record)) + '</span><span class="book-title-slot"><span class="book-title">' +
     escapeHtml(name) + '</span></span><span class="book-meta"><span class="book-id">' + escapeHtml(record.id) +
     '</span><span>' + escapeHtml(tagLabel(record, 'status')) + '</span></span></a>';
 }
@@ -513,14 +558,12 @@ function storyParagraphs(value) {
 function detail(record) {
   const location = record.location || {};
   const source = record.source;
-  const layers = {
-    normalized: '정규화본',
-    original: labels.nature[source.text_nature],
-    cleaned: '정제본',
-    summary: '줄거리 요약',
-    translation_en: '영문 번역',
-  };
-  const available = Object.entries(layers).filter(([key]) => record.text[key]);
+  const mainKey = ['normalized', 'original', 'cleaned'].find((key) => record.text[key]);
+  const extraLayers = [
+    ['original', '채록 원문 보기 (조사자·청중 메모 포함)', source.text_nature === 'oral_transcript' && mainKey !== 'original'],
+    ['summary', '줄거리 요약', true],
+    ['translation_en', '영문 번역', true],
+  ].filter(([key, , shown]) => shown && record.text[key]);
   const citations = record.alternate_sources || [];
   const related = (record.same_as || []).map((id) => index.get(id)).filter(Boolean);
   const backLabel = catalogueView === 'list' ? '목록으로 돌아가기' : '책장으로 돌아가기';
@@ -528,13 +571,12 @@ function detail(record) {
     '">' + backLabel + '</a></div><div class="reading-spread"><div class="reading-page reading-story">' +
     heading(title(record), record.id + ' · ' + labels.stage[record.tags.status]) +
     '<section><h3>본문</h3>' +
-    (available.length ? available.map(([key, label], position) =>
-      '<details class="text-layer"' + (position === 0 ? ' open' : '') + '><summary>' + escapeHtml(label) +
-      '</summary>' + storyParagraphs(record.text[key]) + '</details>'
-    ).join('') : '<p>등록된 본문이 없습니다.</p>') + '</section></div>' +
+    (mainKey ? storyParagraphs(record.text[mainKey]) : '<p>등록된 본문이 없습니다.</p>') +
+    extraLayers.map(([key, label]) => '<details class="text-layer"><summary>' + escapeHtml(label) +
+      '</summary>' + storyParagraphs(record.text[key]) + '</details>').join('') + '</section></div>' +
     '<div class="reading-page reading-notes"><section><h3>출전과 전승</h3><dl class="details-grid">' +
     detailLine('출전', source.citation) + detailLine('자료 유형', labels.nature[source.text_nature]) +
-    detailLine('자료군', labels.collection[record.collection]) + detailLine('전승 집단', group(record)) +
+    detailLine('자료군', collectionLabel(record)) + detailLine('전승 집단', group(record)) +
     detailLine('전승 집단 원표기', sourceGroup(record) !== group(record) ? sourceGroup(record) : '') +
     detailLine('수록 문헌', source.cited_in) + detailLine('원제', record.title?.orig !== title(record) ? record.title?.orig : '') +
     detailLine('채록지 표기', location.admin_text) + detailLine('현재 행정구역', location.admin_current) +
@@ -542,6 +584,7 @@ function detail(record) {
     '</dl></section><section><h3>태그와 판정 근거</h3><dl class="details-grid">' +
     judgments(record).map(([name, value, entry]) => '<div><dt>' + name + '</dt><dd>' + judgment(value, entry) + '</dd></div>').join('') +
     detailLine('추가 화소', record.tags.motifs?.other?.join(' · ')) +
+    detailLine('검토 수정', record.reviewNote) +
     '</dl></section>' +
     (citations.length || related.length ? '<section><h3>연결된 출전과 설화</h3><ul>' +
       citations.map((entry) => '<li>' + escapeHtml(entry.id) + ' · ' + escapeHtml(entry.citation) +
@@ -563,8 +606,11 @@ function distribution(params) {
     const query = new URLSearchParams();
     if (nature) query.set('nature', nature);
     history.replaceState(null, '', '#distribution' + (query.size ? '?' + query : ''));
-    const records = nature ? data.records.filter((r) => r.source.text_nature === nature) : data.records;
-    document.querySelector('#distribution-count').textContent = '비교 대상 ' + records.length + '건 · 한 설화의 화소는 복수 집계';
+    const pool = nature ? data.records.filter((r) => r.source.text_nature === nature) : data.records;
+    const records = pool.filter((r) => r.count_in_distribution !== false);
+    const merged = pool.length - records.length;
+    document.querySelector('#distribution-count').textContent = '비교 대상 ' + records.length + '건' +
+      (merged ? ' (같은 설화의 다른 발췌 ' + merged + '건은 한 번만 셈)' : '') + ' · 한 설화의 화소는 복수 집계';
     document.querySelector('#matrix').innerHTML = records.length ?
       '<div class="table-wrap" tabindex="0" aria-label="전승 집단별 화소 분포"><table class="distribution"><thead><tr><th scope="col">전승 집단</th>' +
       Object.values(labels.motifs).map((name) => '<th scope="col">' + name + '</th>').join('') + '</tr></thead><tbody>' +
@@ -637,14 +683,15 @@ function route(moveFocus = false) {
 }
 
 try {
-  const [response, names] = await Promise.all([fetch('./data/archive.json'), loadGroupNames()]);
+  const [response, names, corrections] = await Promise.all([fetch('./data/archive.json'), loadGroupNames(), loadCorrections()]);
   if (!response.ok) throw new Error('HTTP ' + response.status);
   groupNames = names;
   data = await response.json();
+  applyCorrections(data.records, corrections);
   data.records.sort((a, b) => collator.compare(a.id, b.id));
   index = new Map(data.records.map((record) => {
     record.searchText = normalize([
-      record.id, title(record), record.title?.orig, group(record), sourceGroup(record), record.source.citation,
+      record.id, title(record), record.title?.orig, group(record), sourceGroup(record), record.source.citation, record.source.cited_in, collectionLabel(record),
       record.location?.admin_text, record.location?.story_place_text,
       ...Object.values(record.text), ...motifList(record).map((code) => labels.motifs[code]),
       ...(record.tags.motifs?.other || []),
