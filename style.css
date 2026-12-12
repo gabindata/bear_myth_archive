@@ -138,9 +138,13 @@ input[type=checkbox] { accent-color: var(--green); width: 1rem; height: 1rem; }
 .card .tag-row { margin: .65rem 0; }
 .tag-row { display: flex; flex-wrap: wrap; gap: .32rem; }
 .tag { display: inline-block; border-radius: .25rem; background: var(--light); padding: .08rem .38rem; font-size: .84rem; overflow-wrap: anywhere; }
-.tag.sacred { background: #e8eed9; }
-.tag.neutral { background: #e2ebf1; }
-.tag.monstrous { background: #f5e6dc; }
+.tag.sacred { background: #83632e; color: var(--white); }
+.tag.neutral { background: #385464; color: var(--white); }
+.tag.monstrous { background: #763c32; color: var(--white); }
+.tag.gender { background: #ebe3f4; color: #46336a; }
+.tag.complexity { background: #f6e8bd; color: #574209; }
+.tag.motif { background: #dcebd9; color: #224a2c; }
+.tag.motif-extra { background: var(--white); color: #345a3c; box-shadow: inset 0 0 0 1px #a9c3a6; }
 .pagination, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: 1.1rem 0; }
 .pagination { justify-content: center; }
 .toolbar { justify-content: space-between; }
