@@ -1,4 +1,12 @@
 @font-face {
+  font-family: "Archive Cyrillic";
+  src: url("./assets/fonts/noto-serif-cyrillic.woff") format("woff");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0400-052F;
+}
+
+@font-face {
   font-family: "Gowun Batang";
   src: url("./assets/fonts/gowun-batang.woff2") format("woff2");
   font-weight: 400;
@@ -19,7 +27,7 @@
   --neutral: #665446;
   --monstrous: #8e4032;
   --font-text: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  --font-serif: "Gowun Batang", "AppleMyungjo", Batang, Georgia, serif;
+  --font-serif: "Archive Cyrillic", "Gowun Batang", "AppleMyungjo", Batang, Georgia, serif;
   font: 16px/1.65 var(--font-text);
 }
 
@@ -267,7 +275,7 @@ dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
 .map-tools button:disabled { opacity: .45; cursor: default; }
 .map-figure { margin: 0; min-width: 0; border: 1px solid var(--line); background: var(--white); }
 .map-frame { position: relative; }
-.map-canvas { height: clamp(20rem, 51vw, 35rem); background: #e3e7e6; }
+.map-canvas { height: clamp(20rem, 51vw, 35rem); background: #aad3df; }
 .map-canvas > p { padding: 1rem; }
 .archive-map { position: relative; isolation: isolate; width: 100%; font-family: var(--font-text); }
 .map-region { fill: #a6795d; fill-opacity: .34; stroke: #714934; stroke-opacity: .92; stroke-width: 1.25; }

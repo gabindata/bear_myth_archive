@@ -1,4 +1,4 @@
-import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=2';
+import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=4';
 
 const app = document.querySelector('#app');
 const hero = document.querySelector('.hero');
@@ -68,7 +68,7 @@ function collectionLabel(record) {
 
 async function loadCorrections() {
   try {
-    const response = await fetch('./corrections.json?v=2');
+    const response = await fetch('./corrections.json?v=3');
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const corrections = await response.json();
     return corrections.records && typeof corrections.records === 'object' ? corrections.records : {};
@@ -113,7 +113,7 @@ async function loadGroupNames() {
 }
 
 async function loadSiberianSupplement() {
-  const response = await fetch('./siberian_supplement.json?v=3');
+  const response = await fetch('./siberian_supplement.json?v=5');
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
@@ -591,7 +591,6 @@ function storyParagraphs(value) {
 function detail(record, params) {
   const location = record.location || {};
   const source = record.source;
-  const book = record.book_text;
   const mainKey = ['normalized', 'original', 'cleaned'].find((key) => record.text[key]);
   const extraLayers = [
     ['original', '채록 원문 보기 (조사자·청중 메모 포함)', source.text_nature === 'oral_transcript' && mainKey !== 'original'],
@@ -612,15 +611,15 @@ function detail(record, params) {
     (record.supplement_id && source.citation_type ?
       '<p class="muted">' + escapeHtml(source.citation_type) + '</p>' : '') +
     (mainKey ? storyParagraphs(record.text[mainKey]) : '<p>등록된 본문이 없습니다.</p>') +
-    (book ? '<details class="text-layer"><summary>곽진석(2009) 단행본 수록문 보기</summary><p>' +
-      escapeHtml(book.title + ' · ' + book.citation) + '</p>' +
-      (book.note ? '<p class="muted">' + escapeHtml(book.note) + '</p>' : '') +
-      storyParagraphs(book.text) + '</details>' : '') +
+    (record.supplement_id && record.text.summary ?
+      '<details class="text-layer"><summary>단행본 검토표 요약</summary>' +
+      storyParagraphs(record.text.summary) + '</details>' : '') +
     extraLayers.map(([key, label]) => '<details class="text-layer"><summary>' + escapeHtml(label) +
       '</summary>' + storyParagraphs(record.text[key]) + '</details>').join('') + '</section></div>' +
     '<div class="reading-page reading-notes"><section><h3>출전과 전승</h3><dl class="details-grid">' +
     detailLine('출전', source.citation) + detailLine('자료 유형', labels.nature[source.text_nature]) +
-    detailLine('자료군', collectionLabel(record)) + detailLine('전승 집단', group(record)) +
+    detailLine('자료군', collectionLabel(record)) + detailLine('단행본 검토표 ID', record.supplement_id) +
+    detailLine('전승 집단', group(record)) +
     detailLine('전승 집단 원표기', sourceGroup(record) !== group(record) ? sourceGroup(record) : '') +
     detailLine('수록 문헌', source.cited_in) + detailLine('원제', record.title?.orig !== title(record) ? record.title?.orig : '') +
     detailLine('채록지 표기', location.admin_text) + detailLine('현재 행정구역', location.admin_current) +
@@ -678,7 +677,7 @@ function distribution(params) {
 }
 
 function method() {
-  const { absent = 0, pending = 0 } = data.exclusions;
+  const { absent = 0, pending = 0, publication = 0 } = data.exclusions;
   const count = data.records.length;
   const added = data.records.filter((record) => record.supplement_id).length;
   app.innerHTML = `
@@ -728,7 +727,7 @@ function method() {
       <details class="method-scope">
         <summary><strong>자료 범위와 집계 기준</strong><span>설화 ${count}편</span></summary>
         <div class="method-scope-body">
-          <p>통합 태깅본 ${data.source_count}건 중 ${count - added}편과 단행본 보완 설화 ${added}편을 제공합니다. 곰 미등장 ${absent}건과 등장 여부 보류 ${pending}건은 집계에서 제외했습니다.</p>
+          <p>통합 태깅본 ${data.source_count}건 중 ${count - added}편과 단행본 보완 설화 ${added}편을 제공합니다. 곰 미등장 ${absent}건과 등장 여부 보류 ${pending}건은 집계에서 제외했습니다. ${publication ? `곽진석(2011) 논문과 러시아어 문헌을 바탕으로 한 ${publication}건도 수록 범위에서 제외했습니다.` : ''}</p>
           <p>곰의 위상은 장르적 위계 항목을 대신합니다.</p>
         </div>
       </details>
@@ -788,23 +787,19 @@ function route(moveFocus = false) {
 
 try {
   const [response, names, corrections, supplement] = await Promise.all([
-    fetch('./data/archive.json'), loadGroupNames(), loadCorrections(), loadSiberianSupplement(),
+    fetch('./data/archive.json?v=2'), loadGroupNames(), loadCorrections(), loadSiberianSupplement(),
   ]);
   if (!response.ok) throw new Error('HTTP ' + response.status);
   groupNames = names;
   data = await response.json();
-  for (const record of data.records) {
-    const book = supplement.linked_texts[record.id];
-    if (book) record.book_text = book;
-  }
   data.records.push(...supplement.records.map((record) => ({ ...record, supplement_id: record.legacy_id })));
   applyCorrections(data.records, corrections);
   data.records.sort((a, b) => collator.compare(a.id, b.id));
   index = new Map(data.records.map((record) => {
     record.searchText = normalize([
-      record.id, title(record), record.title?.orig, group(record), sourceGroup(record), record.source.citation, record.source.cited_in, collectionLabel(record),
+      record.id, record.supplement_id, title(record), record.title?.orig, group(record), sourceGroup(record),
+      record.source.citation, record.source.cited_in, collectionLabel(record),
       record.location?.admin_text, record.location?.story_place_text,
-      record.book_text?.title, record.book_text?.citation, record.book_text?.text,
       ...Object.values(record.text), ...motifList(record).map((code) => labels.motifs[code]),
       ...(record.tags.motifs?.other || []),
     ].filter(Boolean).join(' '));

@@ -9,6 +9,13 @@ from jsonschema import Draft202012Validator, ValidationError
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_SOURCE = ROOT.parent / "기말프로젝트"
+# Keep the website's established selection when rebuilding from the full tagging file.
+SELECTION_EXCLUSIONS = {
+    "LJJ-08", "LJJ-11", "LJJ-12", "LJJ-14", "LJJ-26", "LJJ-27",
+    "LJJ-28", "LJJ-29", "LJJ-30", "LJJ-33", "LJJ-35", "LJJ-42",
+}
+# KJS-01–02 use a Russian-language source. KJS-04–26 are from Kwak (2011).
+PUBLICATION_EXCLUSIONS = {"KJS-01", "KJS-02"} | {f"KJS-{number:02d}" for number in range(4, 27)}
 
 
 def read(directory, filename):
@@ -66,6 +73,7 @@ def build(directory):
                 "cited_in": citation["source"].get("cited_in"),
             })
 
+    excluded_ids = SELECTION_EXCLUSIONS | PUBLICATION_EXCLUSIONS
     public_records = []
     exclusions = Counter()
     for record in records:
@@ -74,6 +82,10 @@ def build(directory):
             exclusions["duplicate"] += 1
         elif bear is not True:
             exclusions["absent" if bear is False else "pending"] += 1
+        elif record["id"] in PUBLICATION_EXCLUSIONS:
+            exclusions["publication"] += 1
+        elif record["id"] in SELECTION_EXCLUSIONS:
+            exclusions["selection"] += 1
         else:
             web_record = {
                 "id": record["id"],
@@ -89,7 +101,7 @@ def build(directory):
                     and value
                 },
                 "tags": record["tags"],
-                "same_as": record.get("same_as", []),
+                "same_as": [ref for ref in record.get("same_as", []) if ref not in excluded_ids],
                 "alternate_sources": alternate_sources.get(record["id"], []),
             }
             rules = reading_layout.get(record["id"])

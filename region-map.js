@@ -1,4 +1,4 @@
-import { mountMapCamera } from './map-camera.js';
+import { mountMapCamera } from './map-camera.js?v=2';
 
 const collection = [
   { id: 'KR-41', name: '경기도', aliases: ['경기도', '경기'], label: [127.14, 37.58] },
@@ -22,7 +22,7 @@ const transmission = [
   {
     id: 'sakhalin', name: '사할린 일대', label: [145, 51],
     area: [[141.8, 54.5], [144, 54.5], [145.4, 51.6], [144.5, 47.2], [142.9, 45.8], [141.4, 47.8]],
-    groups: ['길리약(Giljak, 니브흐)', '오로켄(Oroken, 윌타)'], stories: ['KJS-01'],
+    groups: ['길리약(Giljak, 니브흐)', '오로켄(Oroken, 윌타)'],
     source: amurStudy,
   },
   {
@@ -40,13 +40,13 @@ const transmission = [
   {
     id: 'lena-baikal', name: '레나·바이칼 일대', label: [108.5, 56.1],
     area: [[101.5, 54.5], [108.2, 60], [116.2, 58.6], [113.5, 54], [107.3, 52.4]],
-    groups: ['에벤크족'], stories: ['KJS-01'],
+    groups: ['에벤크족'],
     source: atlas + 'people_evenki_common.html',
   },
   {
     id: 'okhotsk', name: '오호츠크 연안 일대', label: [149, 61],
     area: [[139, 59], [144, 63.5], [154, 64.6], [158, 61.1], [152, 58.7], [141, 56.8]],
-    groups: ['에벤족'], stories: ['KJS-01'],
+    groups: ['에벤족'],
     source: atlas + 'lang_eveny_all.html',
   },
   {
@@ -80,7 +80,7 @@ export function recordsForRegion(records, region) {
     return records.filter((record) => !mapped.has(record.id));
   }
   if (region.area) return records.filter((record) =>
-    region.stories?.includes(record.id) || region.groups.includes(record.transmission?.group?.trim())
+    region.groups.includes(record.transmission?.group?.trim())
   );
   return records.filter((record) =>
     (record.collection === 'GB' || record.source.text_nature === 'oral_transcript') &&

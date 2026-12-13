@@ -33,13 +33,17 @@ export function mountMapCamera(canvas, controls, popup, { boundaries, regions, c
   });
   const atlasPane = map.createPane('atlasFallback');
   atlasPane.style.zIndex = '150';
-  L.geoJSON({ type: 'GeometryCollection', geometries: boundaries.land }, {
-    pane: 'atlasFallback', interactive: false,
-    style: { fillColor: '#e2dcd0', fillOpacity: 1, color: '#bbb3a4', weight: 1 },
-  }).addTo(map);
+  const land = { type: 'GeometryCollection', geometries: boundaries.land };
+  // Wide views can cross the antimeridian. Keep the local coastlines aligned with the wrapped tiles.
+  for (const longitudeOffset of [-360, 0, 360]) {
+    L.geoJSON(land, {
+      pane: 'atlasFallback', interactive: false,
+      coordsToLatLng: ([longitude, latitude]) => L.latLng(latitude, longitude + longitudeOffset),
+      style: { fillColor: '#e2dcd0', fillOpacity: 1, color: '#bbb3a4', weight: 1 },
+    }).addTo(map);
+  }
 
   const tiles = L.tileLayer(tileUrl, {
-    noWrap: true,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   });
   let receivedTiles = false;
