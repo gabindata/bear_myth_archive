@@ -16,6 +16,7 @@ SELECTION_EXCLUSIONS = {
 }
 # KJS-01–02 use a Russian-language source. KJS-04–26 are from Kwak (2011).
 PUBLICATION_EXCLUSIONS = {"KJS-01", "KJS-02"} | {f"KJS-{number:02d}" for number in range(4, 27)}
+LJJ_FOOTNOTE_MARKER = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+⁾")
 
 
 def read(directory, filename):
@@ -108,6 +109,11 @@ def build(directory):
             if rules:
                 for key in ("text", "location", "tags"):
                     web_record[key] = apply_reading_layout(web_record[key], rules)
+            if record["collection"] == "LJJ":
+                web_record["text"] = {
+                    key: LJJ_FOOTNOTE_MARKER.sub("", value)
+                    for key, value in web_record["text"].items()
+                }
             public_records.append(web_record)
 
     return {

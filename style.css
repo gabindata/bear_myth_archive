@@ -59,7 +59,6 @@ footer { font-size: .88rem; color: var(--muted); }
 .hero-copy { position: relative; z-index: 1; max-width: 46rem; }
 .hero-label { width: fit-content; padding-left: .65rem; border-left: 3px solid var(--accent); color: var(--accent); font-size: .98rem; font-weight: 750; }
 #site-title { margin-block: .85rem 1rem; font: 700 clamp(2.55rem, 4.85vw, 4.55rem)/1.12 var(--font-serif); letter-spacing: -.055em; }
-.hero-description { color: var(--muted); }
 .hero-search { max-width: 29rem; margin-top: 2rem; }
 .hero-search label { display: block; margin-bottom: .25rem; font-size: .86rem; font-weight: 750; }
 .search-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; }

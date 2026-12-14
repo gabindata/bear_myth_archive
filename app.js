@@ -113,7 +113,7 @@ async function loadGroupNames() {
 }
 
 async function loadSiberianSupplement() {
-  const response = await fetch('./siberian_supplement.json?v=5');
+  const response = await fetch('./siberian_supplement.json?v=6');
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
 }
@@ -611,9 +611,6 @@ function detail(record, params) {
     (record.supplement_id && source.citation_type ?
       '<p class="muted">' + escapeHtml(source.citation_type) + '</p>' : '') +
     (mainKey ? storyParagraphs(record.text[mainKey]) : '<p>등록된 본문이 없습니다.</p>') +
-    (record.supplement_id && record.text.summary ?
-      '<details class="text-layer"><summary>단행본 검토표 요약</summary>' +
-      storyParagraphs(record.text.summary) + '</details>' : '') +
     extraLayers.map(([key, label]) => '<details class="text-layer"><summary>' + escapeHtml(label) +
       '</summary>' + storyParagraphs(record.text[key]) + '</details>').join('') + '</section></div>' +
     '<div class="reading-page reading-notes"><section><h3>출전과 전승</h3><dl class="details-grid">' +
@@ -787,7 +784,7 @@ function route(moveFocus = false) {
 
 try {
   const [response, names, corrections, supplement] = await Promise.all([
-    fetch('./data/archive.json?v=2'), loadGroupNames(), loadCorrections(), loadSiberianSupplement(),
+    fetch('./data/archive.json?v=3'), loadGroupNames(), loadCorrections(), loadSiberianSupplement(),
   ]);
   if (!response.ok) throw new Error('HTTP ' + response.status);
   groupNames = names;
