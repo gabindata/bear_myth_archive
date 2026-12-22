@@ -60,16 +60,15 @@ export function mountMapCamera(canvas, controls, popup, { boundaries, regions, c
   labelLayer.className = 'map-label-layer';
   canvas.append(labelLayer);
   const labels = regions.map((area) => {
-    const count = counts.get(area.id);
     const shape = area.area ? { type: 'Polygon', coordinates: [[...area.area, area.area[0]]] } : boundaries.provinces[area.id];
     const layer = L.geoJSON(shape, { style: { className: 'map-region' + (area.area ? ' approximate' : '') } }).addTo(map);
+    const paths = [];
     layer.eachLayer((part) => {
       const path = part.getElement();
+      paths.push(path);
       path.dataset.mapArea = area.id;
-      path.dataset.count = String(Math.min(count, 5));
       path.setAttribute('tabindex', '0');
       path.setAttribute('role', 'button');
-      path.setAttribute('aria-label', area.name + ' ' + count + '편');
       path.setAttribute('aria-controls', 'map-selection');
       part.on('click', () => selectRegion(area.id, false));
     });
@@ -77,14 +76,12 @@ export function mountMapCamera(canvas, controls, popup, { boundaries, regions, c
     element.className = 'map-label';
     element.dataset.mapLabel = area.id;
     element.setAttribute('aria-hidden', 'true');
-    element.textContent = area.name + ' ' + count;
     labelLayer.append(element);
-    return { element, id: area.id, location: latLng(area.label), detail: !area.area };
+    return { element, paths, id: area.id, name: area.name, location: latLng(area.label), detail: !area.area };
   });
 
   const overview = document.createElement('span');
   overview.className = 'map-label map-overview-label';
-  overview.textContent = '국내 채록 지역';
   labelLayer.append(overview);
   labels.push({ element: overview, location: [35.3, 119.1], overview: true });
 
@@ -132,17 +129,34 @@ export function mountMapCamera(canvas, controls, popup, { boundaries, regions, c
     frame ??= requestAnimationFrame(draw);
   }
 
+  function updateCounts(regionCounts) {
+    let domesticCount = 0;
+    for (const label of labels) {
+      if (label.overview) continue;
+      const count = regionCounts.get(label.id);
+      if (label.detail) domesticCount += count;
+      label.element.textContent = label.name + ' ' + count;
+      for (const path of label.paths) {
+        path.dataset.count = String(Math.min(count, 5));
+        path.setAttribute('aria-label', label.name + ' ' + count + '편');
+      }
+    }
+    overview.textContent = '국내 채록 지역 ' + domesticCount + '편';
+    update();
+  }
+
   map.on('move zoom moveend zoomend resize', update);
   const resize = new ResizeObserver(() => map.invalidateSize({ pan: false }));
   resize.observe(canvas);
   zoomIn.addEventListener('click', () => map.zoomIn());
   zoomOut.addEventListener('click', () => map.zoomOut());
   controls.hidden = false;
-  update();
+  updateCounts(counts);
   document.fonts.ready.then(() => { if (canvas.isConnected) update(); });
 
   return {
     update,
+    updateCounts,
     destroy() {
       cancelAnimationFrame(frame);
       resize.disconnect();

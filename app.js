@@ -1,4 +1,4 @@
-import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=4';
+import { getMapRegion, mapUrl, mountRegionMap, recordsForRegion, unmountRegionMap } from './region-map.js?v=6';
 
 const app = document.querySelector('#app');
 const hero = document.querySelector('.hero');
@@ -12,6 +12,13 @@ const labels = {
   collection: { GB: '한국구비문학대계', KJS: '곽진석(2009)', LJJ: '이정재(1997)' },
 };
 const pageSize = 12;
+const tagAxes = ['status', 'gender', 'complexity'];
+const mapTagFields = [
+  ['motif', '핵심 화소', labels.motifs],
+  ['status', '곰의 위상', labels.status],
+  ['gender', '곰의 젠더', labels.gender],
+  ['complexity', '구조적 복잡도', labels.complexity],
+];
 const collator = new Intl.Collator('ko', { numeric: true });
 const listOrders = {
   id: { label: 'ID순' },
@@ -135,6 +142,24 @@ function motifList(record) {
   return record.tags.motifs?.core || [];
 }
 
+function filterByTags(records, params) {
+  const axes = tagAxes.filter((axis) => params.has(axis));
+  const motifs = params.getAll('motif');
+  return records.filter((record) =>
+    axes.every((axis) => tagValue(record, axis) === params.get(axis)) &&
+    motifs.every((motif) => motifList(record).includes(motif))
+  );
+}
+
+function mapTagParams(params) {
+  const filters = new URLSearchParams();
+  for (const [key, , choices] of mapTagFields) {
+    const value = params.get(key);
+    if (Object.hasOwn(choices, value)) filters.set(key, value);
+  }
+  return filters;
+}
+
 function storyLink(record) {
   return '#story/' + encodeURIComponent(record.id);
 }
@@ -175,15 +200,16 @@ function options(choices, current) {
 }
 
 function selectField(key, label, choices, params) {
+  const value = params.get(key) || '';
   return '<label class="stack">' + escapeHtml(label) + '<select name="' + key + '">' +
-    options({ '': '전체', ...choices }, params.get(key) || '') + '</select></label>';
+    options({ '': '전체' }, value) + options(choices, value) + '</select></label>';
 }
 
 function tagChip(kind, text, label) {
   return '<span class="tag ' + kind + '" title="' + escapeHtml(label) + '">' + escapeHtml(text) + '</span>';
 }
 
-function tags(record) {
+function tags(record, { includeExtraMotifs = true } = {}) {
   const status = tagValue(record, 'status');
   const gender = tagValue(record, 'gender');
   const complexity = tagValue(record, 'complexity');
@@ -192,7 +218,9 @@ function tags(record) {
     (labels.gender[gender] ? tagChip('gender', labels.gender[gender], '곰의 젠더') : '') +
     (labels.complexity[complexity] ? tagChip('complexity', '복잡도 ' + labels.complexity[complexity], '구조적 복잡도') : '') +
     motifList(record).map((motif) => tagChip('motif', labels.motifs[motif], '핵심 화소')).join('') +
-    (record.tags.motifs?.other || []).map((motif) => tagChip('motif-extra', motif, '추가 화소')).join('') +
+    (includeExtraMotifs
+      ? (record.tags.motifs?.other || []).map((motif) => tagChip('motif-extra', motif, '추가 화소')).join('')
+      : '') +
     '</div>';
 }
 
@@ -458,7 +486,8 @@ function browse(params, view) {
       escapeHtml(catalogueUrl(new URLSearchParams(params.has('nature') ? { nature: params.get('nature') } : {}), 'distribution')) +
       '">화소 분포로 돌아가기</a>' : '') +
     '</div>' + (region ? '<p class="map-list-context"><a href="' +
-      escapeHtml(mapUrl(region.id === 'unmapped' ? null : region.id)) + '">지도로 돌아가기</a> · ' +
+      escapeHtml(mapUrl(region.id === 'unmapped' ? null : region.id, params.get('zoom'), mapTagParams(params))) +
+      '">지도로 돌아가기</a> · ' +
       escapeHtml(region.name) + ' · <a href="#list">전체 설화 목록</a></p>' : '') + content + '</section>';
 
   const form = document.querySelector('#filters');
@@ -482,14 +511,14 @@ function browse(params, view) {
     const filterCount = query.size - Number(query.has('q'));
     document.querySelector('#filter-label').textContent = filterCount ? '필터 · ' + filterCount + '개 적용' : '필터';
     const terms = normalize(query.get('q') || '').split(' ').filter(Boolean);
-    const motifs = query.getAll('motif');
-    if (region) query.set('region', region.id);
+    if (region) {
+      query.set('region', region.id);
+      if (params.get('zoom') === 'korea') query.set('zoom', 'korea');
+    }
     if (params.get('from') === 'distribution') query.set('from', 'distribution');
-    const matches = availableRecords.filter((record) =>
+    const matches = filterByTags(availableRecords, query).filter((record) =>
       (!query.has('group') || group(record) === query.get('group')) &&
-      ['status', 'gender', 'complexity'].every((axis) => !query.has(axis) || tagValue(record, axis) === query.get(axis)) &&
       (!query.has('nature') || record.source.text_nature === query.get('nature')) &&
-      motifs.every((motif) => motifList(record).includes(motif)) &&
       terms.every((term) => record.searchText.includes(term))
     );
     if (currentBook && matches.some((record) => record.id === currentBook)) query.set('book', currentBook);
@@ -600,7 +629,8 @@ function detail(record, params) {
   const related = (record.same_as || []).map((id) => index.get(id)).filter(Boolean);
   const fromMap = params.get('from') === 'map';
   const backLabel = fromMap ? '지도로 돌아가기' : catalogueView === 'list' ? '목록으로 돌아가기' : '책장으로 돌아가기';
-  const backUrl = fromMap ? mapUrl(params.get('region'), params.get('zoom')) : catalogueHash;
+  const backUrl = fromMap ? mapUrl(params.get('region'), params.get('zoom'), mapTagParams(params)) : catalogueHash;
+  const relatedStoryQuery = fromMap ? '?' + params : '';
   app.innerHTML = '<article class="detail reading-detail ' + escapeHtml(tagValue(record, 'status')) +
     '"><div class="toolbar"><a class="back-link" href="' + escapeHtml(backUrl) +
     '"><span aria-hidden="true">←</span> ' + backLabel +
@@ -629,7 +659,8 @@ function detail(record, params) {
     (citations.length || related.length ? '<section><h3>연결된 출전과 설화</h3><ul>' +
       citations.map((entry) => '<li>' + escapeHtml(entry.id) + ' · ' + escapeHtml(entry.citation) +
         (entry.cited_in ? ' · ' + escapeHtml(entry.cited_in) : '') + '</li>').join('') +
-      related.map((item) => '<li><a href="' + storyLink(item) + '">' + escapeHtml(title(item)) + '</a></li>').join('') +
+      related.map((item) => '<li><a href="' + escapeHtml(storyLink(item) + relatedStoryQuery) + '">' +
+        escapeHtml(title(item)) + '</a></li>').join('') +
       '</ul></section>' : '') + '</div></div></article>';
 }
 
@@ -755,10 +786,21 @@ function route(moveFocus = false) {
   else if (pane === 'map') {
     app.innerHTML = '<section class="map-section"></section>';
     mountRegionMap(app.firstElementChild, params, data.records, {
-      escapeHtml, title, groupName: group,
-      storyLink: (record, region, zoom) => storyLink(record) + '?' + new URLSearchParams({ from: 'map', region, zoom }),
-      listLink: (region, groupName) => {
-        const query = new URLSearchParams({ region });
+      escapeHtml, title, groupName: group, mapTagParams, filterByTags,
+      renderStoryTags: (record) => tags(record, { includeExtraMotifs: false }),
+      renderTagFields: (filters) => mapTagFields.map(([key, label, choices]) =>
+        selectField(key, label, choices, filters)).join(''),
+      storyLink: (record, region, zoom, filters) => {
+        const query = new URLSearchParams(filters);
+        query.set('from', 'map');
+        query.set('region', region);
+        if (zoom === 'korea') query.set('zoom', 'korea');
+        return storyLink(record) + '?' + query;
+      },
+      listLink: (region, groupName, zoom, filters) => {
+        const query = new URLSearchParams(filters);
+        query.set('region', region);
+        if (zoom === 'korea') query.set('zoom', 'korea');
         if (groupName) query.set('group', groupName);
         return catalogueUrl(query, 'list');
       },

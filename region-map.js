@@ -1,4 +1,4 @@
-import { mountMapCamera } from './map-camera.js?v=2';
+import { mountMapCamera } from './map-camera.js?v=3';
 
 const collection = [
   { id: 'KR-41', name: '경기도', aliases: ['경기도', '경기'], label: [127.14, 37.58] },
@@ -99,22 +99,24 @@ function loadBoundaries() {
   return boundariesRequest;
 }
 
-export function mapUrl(region, zoom) {
-  const params = new URLSearchParams();
+export function mapUrl(region, zoom, filters) {
+  const params = new URLSearchParams(filters);
   if (zoom === 'korea') params.set('zoom', zoom);
   if (region) params.set('region', region);
   return '#map' + (params.size ? '?' + params : '');
 }
 
-export async function mountRegionMap(container, params, records, { escapeHtml, title, storyLink, listLink, groupName }) {
+export async function mountRegionMap(container, params, records, {
+  escapeHtml, title, storyLink, listLink, groupName, mapTagParams, filterByTags, renderTagFields, renderStoryTags,
+}) {
   const zoom = params.get('zoom') === 'korea' ? 'korea' : 'overview';
-  const matches = new Map(regions.map((region) => [region.id, recordsForRegion(records, region)]));
-  const mappedCount = new Set([...matches.values()].flatMap((items) => items.map(({ id }) => id))).size;
-  const unresolved = records.length - mappedCount;
+  let filters = mapTagParams(params);
+  let matches;
+  let counts;
   let selected = regions.find(({ id }) => id === params.get('region'));
   const viewLinks = Object.entries(views).map(([id, name]) => {
     const region = id === zoom ? selected?.id : undefined;
-    return '<a href="' + escapeHtml(mapUrl(region, id)) + '"' +
+    return '<a href="' + escapeHtml(mapUrl(region, id, filters)) + '"' +
       (id === zoom ? ' aria-current="page"' : '') + '>' + name + '</a>';
   }).join('');
 
@@ -124,19 +126,23 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
     '<div class="map-tools" role="group" aria-label="지도 확대·축소" hidden>' +
     '<button type="button" data-map-zoom="in" aria-label="지도 확대">+</button>' +
     '<button type="button" data-map-zoom="out" aria-label="지도 축소">−</button></div></div>' +
-    '</div><figure class="map-figure"><div class="map-frame">' +
+    '</div><form class="map-tag-filters" aria-label="지도 태그 필터">' + renderTagFields(filters) +
+    '<button class="action" type="reset">태그 초기화</button></form>' +
+    '<p class="map-results"><span role="status" data-map-count></span> · <a data-map-unmapped href="#list"></a></p>' +
+    '<figure class="map-figure"><div class="map-frame">' +
     '<div class="map-canvas archive-map" role="region" aria-label="설화 지도" aria-busy="true"></div>' +
     '<p class="map-tile-status" role="status" hidden>바탕 지도 연결이 지연되어 육지 윤곽을 표시합니다.</p>' +
     '<section class="map-selection" id="map-selection" aria-live="polite" aria-labelledby="map-selection-title" hidden></section>' +
     '</div><figcaption><span><i class="map-swatch" aria-hidden="true"></i>채록 지역 · 채록 당시 시·도 표기 기준</span>' +
     '<span><i class="map-swatch approximate" aria-hidden="true"></i>전승 권역 · 문헌에 언급된 대략적인 범위</span></figcaption></figure>' +
-    '<p class="map-footnote">지도에 연결된 설화 ' + mappedCount + '편 · <a href="' +
-    escapeHtml(listLink(unmapped.id)) + '">지역 미확인 ' + unresolved + '편</a></p>' +
     '<p class="map-footnote">경계 자료 <a href="https://www.geoboundaries.org/api/current/gbOpen/KOR/ADM1/">geoBoundaries</a> (2021) · ' +
     '대체 윤곽 <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a></p>';
 
   const panel = container.querySelector('.map-selection');
   const viewControls = container.querySelectorAll('.view-switch a');
+  const form = container.querySelector('.map-tag-filters');
+  const resultCount = container.querySelector('[data-map-count]');
+  const unmappedLink = container.querySelector('[data-map-unmapped]');
   let selectedGroup = '';
   function showSelection(restoreFilterFocus = false) {
     activeMap?.update();
@@ -145,8 +151,8 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
       if (active) control.setAttribute('aria-current', 'true');
       else control.removeAttribute('aria-current');
     }
-    viewControls[0].href = mapUrl(zoom === 'overview' ? selected?.id : undefined, 'overview');
-    viewControls[1].href = mapUrl(zoom === 'korea' ? selected?.id : undefined, 'korea');
+    viewControls[0].href = mapUrl(zoom === 'overview' ? selected?.id : undefined, 'overview', filters);
+    viewControls[1].href = mapUrl(zoom === 'korea' ? selected?.id : undefined, 'korea', filters);
     panel.hidden = !selected;
     if (!selected) {
       panel.replaceChildren();
@@ -154,11 +160,13 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
     }
     const allStories = matches.get(selected.id);
     const groups = selected.area ? [...new Set(allStories.map(groupName))] : [];
+    if (!groups.includes(selectedGroup)) selectedGroup = '';
     const stories = selectedGroup ? allStories.filter((record) => groupName(record) === selectedGroup) : allStories;
     const titles = stories.map((record) => {
       const caption = selected.area ? groupName(record) : record.location?.admin_text;
-      return '<li><a href="' + escapeHtml(storyLink(record, selected.id, zoom)) + '">' +
-        escapeHtml(title(record)) + '</a><small>' + escapeHtml(caption) + '</small></li>';
+      return '<li><a href="' + escapeHtml(storyLink(record, selected.id, zoom, filters)) + '">' +
+        escapeHtml(title(record)) + '</a>' + (caption ? '<small>' + escapeHtml(caption) + '</small>' : '') +
+        renderStoryTags(record) + '</li>';
     }).join('');
     const filter = groups.length > 1 ? '<label class="map-group">전승 집단<select data-map-group><option value="">전체</option>' +
       groups.map((group) => '<option' + (group === selectedGroup ? ' selected' : '') + '>' +
@@ -166,17 +174,47 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
     panel.innerHTML = '<div class="map-selection-head"><h3 id="map-selection-title">' + selected.name +
       ' <span>' + stories.length + '편</span></h3>' +
       '<button class="map-close" type="button" aria-label="설화 목록 닫기">×</button></div>' + filter +
-      (titles ? '<ul>' + titles + '</ul><a class="action" href="' +
-        escapeHtml(listLink(selected.id, selectedGroup)) + '">설화 목록에서 보기</a>' : '<p>이 지역에 연결된 설화가 없습니다.</p>');
+      (titles ? '<ul>' + titles + '</ul><a class="map-list-link" href="' +
+        escapeHtml(listLink(selected.id, selectedGroup, zoom, filters)) +
+        '">설화 목록에서 보기 <span aria-hidden="true">→</span></a>' :
+        '<p>' + (filters.size ? '이 지역에 선택한 태그와 일치하는 설화가 없습니다.' :
+          '이 지역에 연결된 설화가 없습니다.') + '</p>');
     if (restoreFilterFocus) panel.querySelector('[data-map-group]')?.focus({ preventScroll: true });
 
   }
+
+  function refreshMatches() {
+    const filtered = filterByTags(records, filters);
+    matches = new Map(regions.map((region) => [region.id, recordsForRegion(filtered, region)]));
+    counts = new Map([...matches].map(([id, items]) => [id, items.length]));
+    const mappedCount = new Set([...matches.values()].flatMap((items) => items.map(({ id }) => id))).size;
+    resultCount.textContent = (filters.size ? '태그에 해당하는 설화 ' + filtered.length + '편 · ' : '') +
+      '지도에 연결된 설화 ' + mappedCount + '편';
+    unmappedLink.href = listLink(unmapped.id, '', zoom, filters);
+    unmappedLink.textContent = '지역 미확인 ' + (filtered.length - mappedCount) + '편';
+    activeMap?.updateCounts(counts);
+    showSelection();
+  }
+
+  function applyTagFilters() {
+    filters = mapTagParams(new URLSearchParams(new FormData(form)));
+    history.replaceState(null, '', mapUrl(selected?.id, zoom, filters));
+    refreshMatches();
+  }
+
+  form.addEventListener('change', applyTagFilters);
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.addEventListener('reset', (event) => {
+    event.preventDefault();
+    for (const select of form.querySelectorAll('select')) select.value = '';
+    applyTagFilters();
+  });
 
   function closeSelection() {
     if (!selected) return;
     const regionLink = container.querySelector('[data-map-area="' + selected.id + '"]');
     selected = undefined;
-    history.replaceState(null, '', mapUrl(null, zoom));
+    history.replaceState(null, '', mapUrl(null, zoom, filters));
     showSelection();
     regionLink?.focus({ preventScroll: true });
   }
@@ -186,7 +224,7 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
     if (selected !== area) {
       selected = area;
       selectedGroup = '';
-      history.replaceState(null, '', mapUrl(selected.id, zoom));
+      history.replaceState(null, '', mapUrl(selected.id, zoom, filters));
       showSelection();
     }
     if (keyboard) panel.querySelector('.map-close').focus({ preventScroll: true });
@@ -213,14 +251,14 @@ export async function mountRegionMap(container, params, records, { escapeHtml, t
       selectRegion(area.dataset.mapArea, true);
     }
   });
-  showSelection();
+  refreshMatches();
 
   const canvas = container.querySelector('.map-canvas');
   try {
     const boundaries = await loadBoundaries();
     if (!container.isConnected) return;
     activeMap = mountMapCamera(canvas, container.querySelector('.map-tools'), panel, {
-      boundaries, regions, zoom, counts: new Map([...matches].map(([id, items]) => [id, items.length])),
+      boundaries, regions, zoom, counts,
       selectedRegion: () => selected?.id,
       selectRegion,
     });
