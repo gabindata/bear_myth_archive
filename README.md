@@ -4,7 +4,7 @@
 
 본문과 출전을 함께 읽고, 지도에서 채록 지역과 전승 권역을 살피며, 교혼·자식·모성·금기·배반 같은 화소가 여러 전승에서 어떻게 나타나는지 비교할 수 있다. 검색어가 떠오르지 않는 방문자도 책장을 넘기며 관심 있는 설화를 발견할 수 있도록 설계했다.
 
-**[사이트 열기](https://gabindata.github.io/bear_myth_archive/)** · [설화 책장](https://gabindata.github.io/bear_myth_archive/#browse) · [설화 지도](https://gabindata.github.io/bear_myth_archive/#map) · [화소 분포](https://gabindata.github.io/bear_myth_archive/#distribution) · [분류 기준](https://gabindata.github.io/bear_myth_archive/#method)
+**[사이트 열기](https://gabindata.github.io/bear_myth_archive/)**
 
 **참여자** · 최가빈(데이터과학과), 윤오산하(국어국문학과), 곤잘레즈 에르난데즈 마리나(국어국문학과)
 
@@ -89,12 +89,12 @@ HTML·CSS·JavaScript로 정적 웹사이트를 구현하고 GitHub Pages에 배
 
 | 화면 | 기능 |
 | :---: | --- |
-| **홈** | 아카이브의 주제를 소개하고 검색, 책장, 목록으로 연결한다. |
-| **설화 책장** | 모바일에서는 스와이프로, 데스크톱에서는 드래그·트랙패드·방향키로 책을 넘긴다. 이전·다음 버튼으로도 이동할 수 있으며, 제목이나 표지를 골라 읽은 뒤 보던 책으로 돌아갈 수 있다. |
-| **설화 목록과 상세** | 목록에서 제목·출전·태그를 훑고 검색·필터·정렬을 적용한다. 책장과 목록은 검색 조건을 공유한다. 상세에서는 본문과 출전, 전승 집단, 분류 근거를 함께 읽는다. |
-| **설화 지도** | Leaflet과 OpenStreetMap을 사용해 국내의 채록 당시 시·도와 해외의 대략적인 전승 권역을 표시한다. 화소·위상·젠더·복잡도 필터를 조합하면 지역별 편수와 연결 목록이 함께 바뀐다. |
-| **화소 분포** | 자료 유형을 선택하고 전승 집단별 핵심 화소 편수를 비교한다. 셀의 수치를 누르면 조건에 맞는 설화가 책장에 표시된다. |
-| **분류 기준** | 각 분류의 정의와 판단불가 기준, 수록 자료의 범위를 확인한다. |
+| **[홈](https://gabindata.github.io/bear_myth_archive/#home)** | 아카이브의 주제를 소개하고 검색, 책장, 목록으로 연결한다. |
+| **[설화 책장](https://gabindata.github.io/bear_myth_archive/#browse)** | 모바일에서는 스와이프로, 데스크톱에서는 드래그·트랙패드·방향키로 책을 넘긴다. 이전·다음 버튼으로도 이동할 수 있으며, 제목이나 표지를 골라 읽은 뒤 보던 책으로 돌아갈 수 있다. |
+| **[설화 목록](https://gabindata.github.io/bear_myth_archive/#list)과 [상세 예시](https://gabindata.github.io/bear_myth_archive/#story/GB-01)** | 목록에서 제목·출전·태그를 훑고 검색·필터·정렬을 적용한다. 책장과 목록은 검색 조건을 공유한다. 상세에서는 본문과 출전, 전승 집단, 분류 근거를 함께 읽는다. |
+| **[설화 지도](https://gabindata.github.io/bear_myth_archive/#map)** | Leaflet과 OpenStreetMap을 사용해 국내의 채록 당시 시·도와 해외의 대략적인 전승 권역을 표시한다. 화소·위상·젠더·복잡도 필터를 조합하면 지역별 편수와 연결 목록이 함께 바뀐다. |
+| **[화소 분포](https://gabindata.github.io/bear_myth_archive/#distribution)** | 자료 유형을 선택하고 전승 집단별 핵심 화소 편수를 비교한다. 셀의 수치를 누르면 조건에 맞는 설화가 책장에 표시된다. |
+| **[분류 기준](https://gabindata.github.io/bear_myth_archive/#method)** | 각 분류의 정의와 판단불가 기준, 수록 자료의 범위를 확인한다. |
 
 > **최종 발표 피드백 반영** · 발표 후 지도에서도 태그별로 설화를 살펴볼 수 있으면 좋겠다는 의견을 반영해 필터를 추가했다. 핵심 화소·곰의 위상·젠더·구조적 복잡도를 선택하면 지역별 편수와 관련 설화 목록이 함께 바뀐다. 지역을 누르면 각 설화 아래에서 주요 태그를 확인할 수 있다.
 
